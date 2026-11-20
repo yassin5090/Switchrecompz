@@ -1,0 +1,72 @@
+
+name: Android Dev Build
+
+on:
+  push:
+    branches:
+      - Android-CrossWorld-Dev
+  pull_request:
+    branches:
+      - Android-CrossWorld-Dev
+  workflow_dispatch:
+
+concurrency:
+  group: android-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android-smoke:
+    name: Android synthetic APK smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore Android SDK and NDK cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/swr-android-sdk
+          key: android-sdk-r27c-35-${{ hashFiles('ci/setup_android.py') }}
+
+      - name: Install pinned Android SDK components
+        run: python3 ci/setup_android.py --out "$RUNNER_TEMP/swr-android-sdk"
+
+      - name: Run project tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Build synthetic arm64 APK
+        run: |
+          python3 ci/make_test_nro.py "$RUNNER_TEMP/android-test.nro"
+          python3 android_build.py "$RUNNER_TEMP/android-test.nro" \
+            -o AndroidSmoke \
+            --outdir "$RUNNER_TEMP/android-out" \
+            --sdk "$ANDROID_HOME" \
+            --ndk "$ANDROID_NDK_HOME" \
+            --jobs 4
+
+      - name: Verify APK architecture and packaging
+        run: python3 ci/verify_android.py "$RUNNER_TEMP/android-out/AndroidSmoke.apk"
+
+      - name: Upload synthetic APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Android-synthetic-smoke
+          path: ${{ runner.temp }}/android-out/AndroidSmoke.apk
+          if-no-files-found: error
+          retention-days: 7
