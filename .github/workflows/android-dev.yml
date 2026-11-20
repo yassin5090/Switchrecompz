@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      - name: Check out development branch
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v7
