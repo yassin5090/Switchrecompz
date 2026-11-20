@@ -18,64 +18,62 @@ permissions:
   contents: read
 
 jobs:
-  android-smoke:
-    name: Android synthetic APK smoke test
+  android-diagnostic:
+    name: Android diagnostic APK test
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
-      # 1. Download the repository
       - name: Check out development branch
         uses: actions/checkout@v7
 
-      # 2. Install Python
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.x'
 
-      # 3. Install Java JDK
-      - name: Set up Java
+      - name: Set up Java JDK
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Restore Android SDK and NDK cache
       - name: Restore Android SDK and NDK cache
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/swr-android-sdk
           key: android-sdk-r27c-35-${{ hashFiles('ci/setup_android.py') }}
 
-      # 5. Install required Android SDK components
       - name: Install pinned Android SDK components
         run: python3 ci/setup_android.py --out "$RUNNER_TEMP/swr-android-sdk"
 
-      # 6. Run all project tests
-      - name: Run project tests
+      - name: Run all project tests
         run: python3 -m unittest discover -s tests -v
 
-      # 7. Generate a synthetic NRO and build the Android APK
-      - name: Build synthetic arm64 APK
+      - name: Generate diagnostic NRO
         run: |
-          python3 ci/make_test_nro.py "$RUNNER_TEMP/android-test.nro"
-          python3 android_build.py "$RUNNER_TEMP/android-test.nro" \
-            -o AndroidSmoke \
+          python3 ci/make_diagnostic_nro.py \
+            "$RUNNER_TEMP/android-diagnostic.nro"
+
+      - name: Build diagnostic arm64 APK
+        run: |
+          python3 android_build.py \
+            "$RUNNER_TEMP/android-diagnostic.nro" \
+            -o AndroidDiagnostic \
             --outdir "$RUNNER_TEMP/android-out" \
             --sdk "$ANDROID_HOME" \
             --ndk "$ANDROID_NDK_HOME" \
             --jobs 4
 
-      # 8. Verify APK architecture and packaging
       - name: Verify APK architecture and packaging
-        run: python3 ci/verify_android.py "$RUNNER_TEMP/android-out/AndroidSmoke.apk"
+        run: |
+          python3 ci/verify_android.py \
+            "$RUNNER_TEMP/android-out/AndroidDiagnostic.apk"
 
-      # 9. Upload the APK as a GitHub artifact
-      - name: Upload synthetic APK
+      - name: Upload diagnostic APK
         uses: actions/upload-artifact@v7
         with:
-          name: Android-synthetic-smoke
-          path: ${{ runner.temp }}/android-out/AndroidSmoke.apk
+          name: Android-diagnostic
+          path: ${{ runner.temp }}/android-out/AndroidDiagnostic.apk
           if-no-files-found: error
           retention-days: 7
