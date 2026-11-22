@@ -1,5 +1,5 @@
 
-name: SwissTransfer Download Check
+name: SwissTransfer Download Probe
 
 on:
   workflow_dispatch:
@@ -12,22 +12,20 @@ permissions:
   contents: read
 
 jobs:
-  check-download:
-    name: Check download endpoint and disk
+  download-probe:
+    name: Test one-byte download
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Check download endpoint
+      - name: Test SwissTransfer download endpoint
         env:
           TRANSFER_ID: 44066d85-915f-4e94-b857-122f714ee205
         run: |
           python3 - <<'PY'
           import json
           import os
-          import shutil
           import urllib.request
-          import urllib.error
 
           transfer_id = os.environ["TRANSFER_ID"]
 
@@ -38,30 +36,19 @@ jobs:
               "Accept": "application/json"
           }
 
-          def request(url, method="GET"):
-              req = urllib.request.Request(
-                  url,
-                  headers=headers,
-                  method=method
-              )
-              return urllib.request.urlopen(req, timeout=30)
-
           api_url = (
               "https://www.swisstransfer.com/api/links/"
               + transfer_id
           )
 
-          with request(api_url) as response:
+          req = urllib.request.Request(api_url, headers=headers)
+
+          with urllib.request.urlopen(req, timeout=60) as response:
               data = json.loads(response.read())
 
           transfer = data["data"]
           container = transfer["container"]
-          files = container["files"]
-
-          if len(files) != 1:
-              raise RuntimeError("Unexpected file count")
-
-          file_data = files[0]
+          file_data = container["files"][0]
 
           download_host = transfer["downloadHost"]
           link_uuid = transfer["linkUUID"]
@@ -72,34 +59,43 @@ jobs:
               f"{link_uuid}/{file_uuid}"
           )
 
-          print("Transfer metadata: OK")
+          print("Metadata: OK")
           print("File size:", file_data["fileSizeInBytes"])
-          print("Download host: available")
+          print("Download endpoint: discovered")
 
-          usage = shutil.disk_usage(
-              os.environ["RUNNER_TEMP"]
+          range_headers = {
+              **headers,
+              "Range": "bytes=0-0"
+          }
+
+          download_request = urllib.request.Request(
+              download_url,
+              headers=range_headers,
+              method="GET"
           )
 
-          print("Runner disk total:", usage.total)
-          print("Runner disk free:", usage.free)
+          print("Sending one-byte range request...")
 
-          print("Checking download endpoint with HEAD...")
+          with urllib.request.urlopen(
+              download_request,
+              timeout=90
+          ) as response:
 
-          try:
-              with request(download_url, "HEAD") as response:
-                  print("HEAD status:", response.status)
-                  print(
-                      "Content-Length:",
-                      response.headers.get("Content-Length", "unknown")
-                  )
-                  print(
-                      "Accept-Ranges:",
-                      response.headers.get("Accept-Ranges", "unknown")
-                  )
+              first_byte = response.read(1)
 
-          except urllib.error.HTTPError as error:
-              print("HEAD status:", error.code)
-              print("HEAD not accepted or endpoint restricted.")
+              print("HTTP status:", response.status)
+              print(
+                  "Content-Range:",
+                  response.headers.get("Content-Range", "not provided")
+              )
+              print(
+                  "Range support:",
+                  response.status == 206
+              )
+              print("Received one byte:", len(first_byte) == 1)
 
-          print("Endpoint check finished.")
+              if len(first_byte) != 1:
+                  raise RuntimeError("Expected one byte.")
+
+          print("Download probe passed.")
           PY
