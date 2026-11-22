@@ -1,9 +1,8 @@
 
-name: Runner Storage Audit
+name: Deep Storage Audit
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - Android-CrossWorld-Dev
@@ -12,57 +11,33 @@ permissions:
   contents: read
 
 jobs:
-  storage-audit:
-    name: Inspect runner storage
+  deep-audit:
+    name: Inspect large runner directories
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
-      - name: Inspect filesystem capacity
+      - name: Inspect large directories
         run: |
-          echo "===== FILESYSTEMS ====="
-          df -hT
+          echo "===== USR LOCAL ====="
+          sudo du -xhd2 /usr/local 2>/dev/null | sort -h
 
           echo ""
-          echo "===== BLOCK DEVICES ====="
-          lsblk
+          echo "===== USR SHARE ====="
+          sudo du -xhd2 /usr/share 2>/dev/null | sort -h
 
           echo ""
-          echo "===== RUNNER ENVIRONMENT ====="
-          echo "RUNNER_TEMP=$RUNNER_TEMP"
-          echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
-          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
-
-      - name: Inspect major directory sizes
-        run: |
-          echo "===== ROOT DIRECTORIES ====="
-          sudo du -xhd1 / 2>/dev/null | sort -h
+          echo "===== VAR LIB ====="
+          sudo du -xhd2 /var/lib 2>/dev/null | sort -h
 
           echo ""
-          echo "===== USR DIRECTORIES ====="
-          sudo du -xhd1 /usr 2>/dev/null | sort -h
+          echo "===== HOSTED TOOL CACHE ====="
+          sudo du -xhd2 /opt/hostedtoolcache 2>/dev/null | sort -h
 
           echo ""
-          echo "===== OPT DIRECTORIES ====="
-          sudo du -xhd1 /opt 2>/dev/null | sort -h
+          echo "===== OPT RUNNER CACHE ====="
+          sudo du -xhd2 /opt/runner-cache 2>/dev/null | sort -h
 
           echo ""
-          echo "===== VAR DIRECTORIES ====="
-          sudo du -xhd1 /var 2>/dev/null | sort -h
-
-      - name: Inspect potentially reclaimable caches
-        run: |
-          echo "===== APT CACHE ====="
-          sudo du -sh /var/cache/apt 2>/dev/null || true
-
-          echo ""
-          echo "===== TEMPORARY STORAGE ====="
-          du -sh "$RUNNER_TEMP" 2>/dev/null || true
-
-          echo ""
-          echo "===== WORKSPACE ====="
-          du -sh "$GITHUB_WORKSPACE" 2>/dev/null || true
-
-          echo ""
-          echo "===== FINAL FREE SPACE ====="
-          df -h "$RUNNER_TEMP"
+          echo "===== FINAL DISK SPACE ====="
+          df -h /
