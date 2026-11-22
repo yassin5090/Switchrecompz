@@ -1,5 +1,5 @@
 
-name: SwissTransfer Download Probe
+name: Runner Storage Audit
 
 on:
   workflow_dispatch:
@@ -12,90 +12,57 @@ permissions:
   contents: read
 
 jobs:
-  download-probe:
-    name: Test one-byte download
+  storage-audit:
+    name: Inspect runner storage
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
-      - name: Test SwissTransfer download endpoint
-        env:
-          TRANSFER_ID: 44066d85-915f-4e94-b857-122f714ee205
+      - name: Inspect filesystem capacity
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import urllib.request
+          echo "===== FILESYSTEMS ====="
+          df -hT
 
-          transfer_id = os.environ["TRANSFER_ID"]
+          echo ""
+          echo "===== BLOCK DEVICES ====="
+          lsblk
 
-          headers = {
-              "User-Agent": "swisstransfer-webext/1.0",
-              "Cookie": "webext=1",
-              "Referer": "swish/1.0.2",
-              "Accept": "application/json"
-          }
+          echo ""
+          echo "===== RUNNER ENVIRONMENT ====="
+          echo "RUNNER_TEMP=$RUNNER_TEMP"
+          echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
+          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
 
-          api_url = (
-              "https://www.swisstransfer.com/api/links/"
-              + transfer_id
-          )
+      - name: Inspect major directory sizes
+        run: |
+          echo "===== ROOT DIRECTORIES ====="
+          sudo du -xhd1 / 2>/dev/null | sort -h
 
-          req = urllib.request.Request(api_url, headers=headers)
+          echo ""
+          echo "===== USR DIRECTORIES ====="
+          sudo du -xhd1 /usr 2>/dev/null | sort -h
 
-          with urllib.request.urlopen(req, timeout=60) as response:
-              data = json.loads(response.read())
+          echo ""
+          echo "===== OPT DIRECTORIES ====="
+          sudo du -xhd1 /opt 2>/dev/null | sort -h
 
-          transfer = data["data"]
-          container = transfer["container"]
-          file_data = container["files"][0]
+          echo ""
+          echo "===== VAR DIRECTORIES ====="
+          sudo du -xhd1 /var 2>/dev/null | sort -h
 
-          download_host = transfer["downloadHost"]
-          link_uuid = transfer["linkUUID"]
-          file_uuid = file_data["UUID"]
+      - name: Inspect potentially reclaimable caches
+        run: |
+          echo "===== APT CACHE ====="
+          sudo du -sh /var/cache/apt 2>/dev/null || true
 
-          download_url = (
-              f"https://{download_host}/api/download/"
-              f"{link_uuid}/{file_uuid}"
-          )
+          echo ""
+          echo "===== TEMPORARY STORAGE ====="
+          du -sh "$RUNNER_TEMP" 2>/dev/null || true
 
-          print("Metadata: OK")
-          print("File size:", file_data["fileSizeInBytes"])
-          print("Download endpoint: discovered")
+          echo ""
+          echo "===== WORKSPACE ====="
+          du -sh "$GITHUB_WORKSPACE" 2>/dev/null || true
 
-          range_headers = {
-              **headers,
-              "Range": "bytes=0-0"
-          }
-
-          download_request = urllib.request.Request(
-              download_url,
-              headers=range_headers,
-              method="GET"
-          )
-
-          print("Sending one-byte range request...")
-
-          with urllib.request.urlopen(
-              download_request,
-              timeout=90
-          ) as response:
-
-              first_byte = response.read(1)
-
-              print("HTTP status:", response.status)
-              print(
-                  "Content-Range:",
-                  response.headers.get("Content-Range", "not provided")
-              )
-              print(
-                  "Range support:",
-                  response.status == 206
-              )
-              print("Received one byte:", len(first_byte) == 1)
-
-              if len(first_byte) != 1:
-                  raise RuntimeError("Expected one byte.")
-
-          print("Download probe passed.")
-          PY
+          echo ""
+          echo "===== FINAL FREE SPACE ====="
+          df -h "$RUNNER_TEMP"
