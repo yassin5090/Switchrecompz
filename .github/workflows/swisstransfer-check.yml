@@ -1,0 +1,67 @@
+
+name: SwissTransfer API Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-transfer:
+    name: Check transfer metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check SwissTransfer API
+        env:
+          TRANSFER_ID: 44066d85-915f-4e94-b857-122f714ee205
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          transfer_id = os.environ["TRANSFER_ID"]
+          url = f"https://www.swisstransfer.com/api/links/{transfer_id}"
+
+          headers = {
+              "User-Agent": "swisstransfer-webext/1.0",
+              "Cookie": "webext=1",
+              "Referer": "swish/1.0.2",
+              "Accept": "application/json"
+          }
+
+          request = urllib.request.Request(url, headers=headers)
+
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  print("HTTP status:", response.status)
+                  data = json.loads(response.read())
+
+              transfer = data.get("data") or {}
+              container = transfer.get("container") or {}
+              files = container.get("files") or []
+
+              if not files:
+                  raise RuntimeError(
+                      "No files found in transfer metadata."
+                  )
+
+              total = sum(
+                  int(item.get("fileSizeInBytes", 0))
+                  for item in files
+              )
+
+              print("Files found:", len(files))
+              print("Total size:", total, "bytes")
+              print("Total size:", round(total / (1024**3), 2), "GiB")
+              print("Download host available:",
+                    bool(transfer.get("downloadHost")))
+              print("Metadata check passed.")
+
+          except Exception as error:
+              print("Transfer check failed:", str(error))
+              raise
+          PY
