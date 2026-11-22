@@ -4,6 +4,10 @@ name: SwissTransfer API Check
 on:
   workflow_dispatch:
 
+  push:
+    branches:
+      - Android-CrossWorld-Dev
+
 permissions:
   contents: read
 
@@ -57,8 +61,11 @@ jobs:
               print("Files found:", len(files))
               print("Total size:", total, "bytes")
               print("Total size:", round(total / (1024**3), 2), "GiB")
-              print("Download host available:",
-                    bool(transfer.get("downloadHost")))
+              print(
+                  "Download host available:",
+                  bool(transfer.get("downloadHost"))
+              )
+
               print("Metadata check passed.")
 
           except Exception as error:
