@@ -181,6 +181,7 @@ def make_manifest(package, label):
         raise ValueError('Invalid Android package identifier.')
     return ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package=%s '
             'android:versionCode="1" android:versionName="0.1-experimental">'
+            '<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>'
             '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>'
             '<uses-feature android:glEsVersion="0x00030002" android:required="true"/>'
             '<application android:label=%s android:hasCode="true" android:extractNativeLibs="true" '
