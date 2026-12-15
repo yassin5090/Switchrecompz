@@ -254,7 +254,8 @@ static int unpack_game_assets(void){
   if(got!=len){ free(names); free(build); return 0; } names[len]=0;
   int ok=1; char* state=NULL;
   for(char* name=strtok_r(names,"\n",&state);name;name=strtok_r(NULL,"\n",&state)){
-    if((strncmp(name,"exefs/",6) && strncmp(name,"romfs/",6) && strcmp(name,"romfs.bin")) || strstr(name,"../") ||
+    if(strncmp(name,"exefs/",6) || strstr(name,"../") ||
+       strchr(name,'\\\\') || strchr(name,'\\r') || strlen(name)>900){ ok=0; break; }
        strchr(name,'\\') || strchr(name,'\r') || strlen(name)>900){ ok=0; break; }
     char ap[1024], dp[1400], tmp[1420], parent[1400];
     snprintf(ap,sizeof ap,"game/%s",name); snprintf(dp,sizeof dp,"%s/%s_data/%s",g_ext,g_name,name);
@@ -329,16 +330,28 @@ JNIEXPORT void ANativeActivity_onCreate(ANativeActivity* a, void* saved, size_t 
   char dd[1400]; snprintf(dd,sizeof dd,"%s/%s_data/exefs",g_ext,g_name); if(!g_packaged) extract_dir("exefs",dd);
   { char ini[1400]; snprintf(ini,sizeof ini,"%s/%s.ini",g_ext,g_name); struct stat st; if(stat(ini,&st)){ AAsset* x=AAssetManager_open(a->assetManager,"switchrecomp/game.ini",AASSET_MODE_BUFFER);
       if(x){ FILE* f=fopen(ini,"wb"); if(f){ fwrite(AAsset_getBuffer(x),1,AAsset_getLength(x),f); fclose(f); } AAsset_close(x); } } }
-  /* romfs lookup order: apk, app dir, /sdcard/SwitchRecomp/<game>_data/romfs */
-  int chunks=g_packaged? 1 : open_romfs_assets();
-  char r2[1400], r3[1400]; snprintf(r2,sizeof r2,"%s/%s_data/romfs",g_ext,g_name); snprintf(r3,sizeof r3,"/storage/emulated/0/SwitchRecomp/%s_data/romfs",g_name);
-  if(!chunks && !dir_exists(r2)){
-    if(dir_exists(r3) && access(r3,R_OK|X_OK)==0){ strncpy(g_romfs_dir_override,r3,sizeof g_romfs_dir_override-1); }
-    else {
-      char m[1024]; snprintf(m,sizeof m,"Game data is missing (romfs folder).\nCopy it from the PC (USB cable) to:\nAndroid/data/%s/files/%s_data/romfs\nor to: SwitchRecomp/%s_data/romfs\n(for the latter, enable the files permission)",
-        "com.switchrecomp.bowsersfury",g_name,g_name);
+  /* RomFS stays outside the APK. Prefer app-specific external storage, then
+     the shared SwitchRecomp folder, then the legacy internal app-data path. */
+  int chunks=g_packaged? 0 : open_romfs_assets();
+  char r_app[1400], r_shared[1400], r_legacy[1400];
+  const char* extbase=a->externalDataPath ? a->externalDataPath : a->internalDataPath;
+  snprintf(r_app,sizeof r_app,"%s/%s_data/romfs",extbase,g_name);
+  snprintf(r_shared,sizeof r_shared,"/storage/emulated/0/SwitchRecomp/%s_data/romfs",g_name);
+  snprintf(r_legacy,sizeof r_legacy,"%s/%s_data/romfs",g_ext,g_name);
+  if(!chunks){
+    const char* selected=NULL;
+    if(dir_exists(r_app) && access(r_app,R_OK|X_OK)==0) selected=r_app;
+    else if(dir_exists(r_shared) && access(r_shared,R_OK|X_OK)==0) selected=r_shared;
+    else if(dir_exists(r_legacy) && access(r_legacy,R_OK|X_OK)==0) selected=r_legacy;
+    if(selected){
+      strncpy(g_romfs_dir_override,selected,sizeof g_romfs_dir_override-1);
+      g_romfs_dir_override[sizeof g_romfs_dir_override-1]=0;
+    } else {
+      char m[1200];
+      snprintf(m,sizeof m,"Game data is missing (romfs folder).\\nCopy the romfs folder to:\\n%s\\nor to:\\n%s\\nThe shared folder may require all-files access.",r_app,r_shared);
       overlay_message(m);
-      if(!has_all_files_access(a->env)) request_all_files(a->env);
+      if(!has_all_files_access(a->env) && !dir_exists(r_app) && !dir_exists(r_shared))
+        request_all_files(a->env);
     }
   }
   pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at,8u<<20); pthread_create(&t,&at,game_thread,NULL);
