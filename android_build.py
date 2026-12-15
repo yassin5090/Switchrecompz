@@ -170,7 +170,7 @@ def asset_files(data):
             raise ValueError('APK export does not accept asset symlinks.')
         if p.is_file():
             name = p.relative_to(data).as_posix()
-            if len(name.encode('utf-8')) > 900 or any(ch in name for ch in '\\r\\n\\\\'):
+            if len(name.encode('utf-8')) > 900 or any(ch in name for ch in '\r\n\\'):
                 raise ValueError('Asset name cannot be represented in the Android manifest.')
             result.append((name, p))
     return result
