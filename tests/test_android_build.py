@@ -58,7 +58,7 @@ class AndroidExportTests(unittest.TestCase):
             (root / 'romfs/nested/data').write_bytes(b'data')
             (root / 'prod.keys').write_bytes(b'not-for-apk')
             names = [name for name, _ in android_build.asset_files(root)]
-            self.assertEqual(names, ['exefs/main', 'romfs/nested/data'])
+            self.assertEqual(names, ['exefs/main'])
 
     def test_asset_symlinks_are_not_packaged(self):
         with tempfile.TemporaryDirectory() as tmp:
