@@ -347,7 +347,7 @@ JNIEXPORT void ANativeActivity_onCreate(ANativeActivity* a, void* saved, size_t 
       g_romfs_dir_override[sizeof g_romfs_dir_override-1]=0;
     } else {
       char m[1200];
-      snprintf(m,sizeof m,"Game data is missing (romfs folder).\\nCopy the romfs folder to:\\n%s\\nor to:\\n%s\\nThe shared folder may require all-files access.",r_app,r_shared);
+      snprintf(m,sizeof m,"Game data is missing (romfs folder).\nCopy the romfs folder to:\n%s\nor to:\n%s\nThe shared folder may require all-files access.",r_app,r_shared);
       overlay_message(m);
       if(!has_all_files_access(a->env) && !dir_exists(r_app) && !dir_exists(r_shared))
         request_all_files(a->env);
