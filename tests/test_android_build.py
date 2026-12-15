@@ -32,11 +32,12 @@ class AndroidExportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--sdk', result.stdout)
 
-    def test_manifest_escapes_label_and_needs_no_storage_permission(self):
+    def test_manifest_declares_all_files_access_permission(self):
         root = ET.fromstring(android_build.make_manifest('org.switchrecomp.test', 'Game & "test"'))
         ns = '{http://schemas.android.com/apk/res/android}'
         self.assertEqual(root.find('application').get(ns + 'label'), 'Game & "test"')
-        self.assertFalse(root.findall('uses-permission'))
+        permissions = [p.get(ns + 'name') for p in root.findall('uses-permission')]
+        self.assertIn('android.permission.MANAGE_EXTERNAL_STORAGE', permissions)
         self.assertEqual(root.find('application').get(ns + 'hasCode'), 'true')
         activities = root.find('application').findall('activity')
         self.assertEqual(len(activities), 2)
