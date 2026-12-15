@@ -160,24 +160,19 @@ def runtime(cxx, cc, flags, out, jobs):
 
 
 def asset_files(data):
+    """Return only ExeFS payload files; RomFS is loaded from external storage."""
     result = []
-    for directory in ('exefs', 'romfs'):
-        source = data / directory
-        if not source.is_dir():
-            continue
-        for p in sorted(source.rglob('*')):
-            if p.is_symlink():
-                raise ValueError('APK export does not accept asset symlinks.')
-            if p.is_file():
-                name = p.relative_to(data).as_posix()
-                if len(name.encode('utf-8')) > 900 or any(ch in name for ch in '\r\n\\'):
-                    raise ValueError('Asset name cannot be represented in the Android manifest.')
-                result.append((name, p))
-    raw=data/'romfs.bin'
-    if raw.is_symlink():
-        raise ValueError('APK export does not accept asset symlinks.')
-    if raw.is_file():
-        result.append(('romfs.bin',raw))
+    source = data / 'exefs'
+    if not source.is_dir():
+        raise ValueError('The game ExeFS directory is missing.')
+    for p in sorted(source.rglob('*')):
+        if p.is_symlink():
+            raise ValueError('APK export does not accept asset symlinks.')
+        if p.is_file():
+            name = p.relative_to(data).as_posix()
+            if len(name.encode('utf-8')) > 900 or any(ch in name for ch in '\\r\\n\\\\'):
+                raise ValueError('Asset name cannot be represented in the Android manifest.')
+            result.append((name, p))
     return result
 
 
