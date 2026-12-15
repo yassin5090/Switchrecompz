@@ -7,9 +7,12 @@ import android.app.Activity;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -95,6 +98,24 @@ public final class LauncherActivity extends Activity {
         body.addView(text(getApplicationInfo().loadLabel(getPackageManager()).toString(), 18, FG));
         body.addView(text("This APK contains code recompiled for one title. It cannot execute a different NSP or XCI.", 13, MUTED));
         button("Start game", v -> startGame());
+        heading("Storage access");
+        TextView storageStatus = text("", 13, MUTED);
+        body.addView(storageStatus);
+        button("Open all-files access settings", v -> {
+            try {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(settings);
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (Exception fallback) {
+                    Toast.makeText(this, "Cannot open storage access settings: " +
+                            fallback.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        updateStorageStatus(storageStatus);
         heading("Graphics");
         body.addView(text("OpenGL ES 3.2 (current renderer). Vulkan is not implemented for this APK.", 14, MUTED));
         check("Wait for VSync", "vsync", false);
@@ -128,6 +149,16 @@ public final class LauncherActivity extends Activity {
         body.addView(text("For Android ANR and native crashes, additionally collect adb logcat -v threadtime. The in-app game.log cannot capture the system ANR stack trace.", 12, MUTED));
         refreshLog();
     }
+    private void updateStorageStatus(TextView view) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            view.setText(Environment.isExternalStorageManager()
+                    ? "All-files access: granted"
+                    : "All-files access: not granted. Open settings and enable it if using shared SwitchRecomp folders.");
+        } else {
+            view.setText("All-files access is not required on this Android version.");
+        }
+    }
+
     private File gameIni() { return new File(getFilesDir(), game + ".ini"); }
     private File gameLog() { return new File(getFilesDir(), game + ".log"); }
 
